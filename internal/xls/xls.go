@@ -272,7 +272,12 @@ func Parse(workbook []byte) ([]Sheet, error) {
 		if bs.offset < 0 || bs.offset+4 > len(workbook) {
 			continue
 		}
-		sb := &sheetBuilder{cells: map[int]map[int]rawCell{}, links: map[[2]int]string{}}
+		sb := &sheetBuilder{
+			cells:      map[int]map[int]rawCell{},
+			hiddenRows: map[int]bool{},
+			hiddenCols: map[int]bool{},
+			links:      map[[2]int]string{},
+		}
 		if err := parseSheet(workbook, bs.offset, sb, sst, xfFmts, formats, date1904, biff8, codepage, bstore, idx, externSheets); err != nil {
 			continue // one failed sheet must not fail the whole workbook
 		}
