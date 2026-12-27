@@ -220,9 +220,12 @@ func (e *Engine) Recognize(w, h int, rgb []uint8) ([]Line, error) {
 		keep = append(keep, poly)
 	}
 
-	// Orientation classification
+	// Orientation classification (official PaddleOCR ClsPostProcess uses thresh=0.9
+	// for 180-degree rotation so uncertain ~0.5 scores on short/symmetric tokens stay upright).
 	if e.opts.TextlineOrientation && len(crops) > 0 {
 		angles := make([]int, 0, len(crops))
+		scores180 := make([]float32, 0, len(crops))
+		uprightCount := 0
 		bs := e.opts.ClsBatchSize
 		for s := 0; s < len(crops); s += bs {
 			t := s + bs
@@ -239,17 +242,25 @@ func (e *Engine) Recognize(w, h int, rgb []uint8) ([]Line, error) {
 			n := t - s
 			steps := len(f) / n
 			for k := 0; k < n; k++ {
-				best, bi := float32(-1), 0
-				for c2 := 0; c2 < 2; c2++ {
-					if v := f[k*steps+c2]; v > best {
-						best, bi = v, c2
-					}
+				p0, p1 := f[k*steps], f[k*steps+1]
+				angle := 0
+				if p1 > p0 && p1 >= float32(e.opts.ClsThresh) {
+					angle = 1
+				} else {
+					uprightCount++
 				}
-				angles = append(angles, bi)
+				angles = append(angles, angle)
+				scores180 = append(scores180, p1)
 			}
 		}
+		// Page-level upright consensus: on a multi-line page with mostly upright
+		// lines, require very high confidence before flipping an isolated box.
+		pageUpright := len(crops) >= 10 && float64(uprightCount)/float64(len(crops)) >= 0.85
 		for i := range crops {
 			if angles[i] == 1 {
+				if pageUpright && scores180[i] < 0.98 && crops[i].W >= crops[i].H {
+					continue
+				}
 				crops[i] = imops.Rot180(crops[i])
 			}
 		}

@@ -53,6 +53,7 @@ type Options struct {
 	RecScoreThresh float64
 	RecBatchSize   int
 	ClsBatchSize   int
+	ClsThresh      float64
 
 	// TableSideLen is the input side-length cap for table structure
 	// recognition (official default 488; narrow tall tables improve with higher
@@ -78,6 +79,7 @@ func defaultOptions() Options {
 		RecScoreThresh:      0.0,
 		RecBatchSize:        6,
 		ClsBatchSize:        6,
+		ClsThresh:           0.9,
 	}
 }
 
@@ -188,6 +190,11 @@ func WithClsBatchSize(n int) Option {
 	return func(o *Options) { o.ClsBatchSize = n }
 }
 
+// WithClsThresh sets the confidence threshold required to rotate a text line 180 degrees (official cls_thresh, default 0.9).
+func WithClsThresh(v float64) Option {
+	return func(o *Options) { o.ClsThresh = v }
+}
+
 // WithThreads limits the number of inference threads (official cpu_threads;
 // 0 means unlimited, sized to physical cores). Effective only for the go backend.
 func WithThreads(n int) Option {
@@ -239,6 +246,9 @@ func (o *Options) validate() error {
 	}
 	if o.ClsBatchSize <= 0 {
 		return errInvalid("ClsBatchSize must be positive")
+	}
+	if o.ClsThresh < 0 || o.ClsThresh > 1 {
+		return errInvalid("ClsThresh must be in [0,1]")
 	}
 	if o.Threads < 0 {
 		return errInvalid("Threads must not be negative")
